@@ -1,0 +1,248 @@
+{
+  "name": "codescope",
+  "displayName": "CodeScope",
+  "description": "AI-guided code explanations, call-flow tracing, onboarding paths, and interactive source-linked walkthroughs.",
+  "version": "0.3.0",
+  "publisher": "codescope-dev",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.134.0"
+  },
+  "categories": [
+    "AI",
+    "Education",
+    "Other"
+  ],
+  "keywords": [
+    "code reading",
+    "onboarding",
+    "explain code",
+    "ai",
+    "call graph",
+    "walkthrough"
+  ],
+  "activationEvents": [
+    "onView:codescope.sidebar",
+    "onCommand:codescope.explain",
+    "onCommand:codescope.trace",
+    "onCommand:codescope.generateGuide",
+    "onCommand:codescope.walkthrough",
+    "onCommand:codescope.toggleLanguage",
+    "onCommand:codescope.clearData"
+  ],
+  "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "CodeScope reads workspace source and sends selected context to a user-approved language model."
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codescope",
+          "title": "CodeScope",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "codescope": [
+        {
+          "type": "webview",
+          "id": "codescope.sidebar",
+          "name": "Reading Companion"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "codescope.explain",
+        "title": "Explain Selection or Current Line",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.trace",
+        "title": "Trace Function Flow",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.generateGuide",
+        "title": "Create Codebase Reading Guide",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.selectModel",
+        "title": "Select Language Model",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.walkthrough",
+        "title": "Start an Interactive Code Walkthrough",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.toggleLanguage",
+        "title": "Toggle English / 简体中文",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.clearData",
+        "title": "Clear Local Reading Data",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.explainSymbol",
+        "title": "Explain Symbol",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.traceSymbol",
+        "title": "Trace Symbol",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.openSource",
+        "title": "Open Source Location",
+        "category": "CodeScope"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "codescope.menu",
+        "label": "CodeScope"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "submenu": "codescope.menu",
+          "when": "editorTextFocus",
+          "group": "navigation@100"
+        }
+      ],
+      "codescope.menu": [
+        {
+          "command": "codescope.explain",
+          "group": "1_read@1"
+        },
+        {
+          "command": "codescope.trace",
+          "group": "1_read@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "codescope.explainSymbol",
+          "when": "false"
+        },
+        {
+          "command": "codescope.traceSymbol",
+          "when": "false"
+        },
+        {
+          "command": "codescope.openSource",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CodeScope",
+      "properties": {
+        "codescope.showCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Explain and Trace actions above functions and classes."
+        },
+        "codescope.model": {
+          "type": "string",
+          "default": "",
+          "description": "Preferred VS Code model ID or Pi model ID (for example pi:provider/model). Leave empty to choose an available model automatically."
+        },
+        "codescope.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "english",
+            "chinese"
+          ],
+          "enumDescriptions": [
+            "Follow the VS Code display language.",
+            "Generate explanations and guides in English.",
+            "使用简体中文生成解释和阅读指南。"
+          ],
+          "default": "auto",
+          "description": "Language for generated explanations, follow-ups, flow narratives, and reading guides."
+        },
+        "codescope.maxReferences": {
+          "type": "number",
+          "default": 12,
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Maximum references included for each explanation or flow step."
+        },
+        "codescope.maxContextFiles": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 30,
+          "description": "Maximum number of related source files sent with an AI request."
+        },
+        "codescope.flowDepth": {
+          "type": "number",
+          "default": 2,
+          "minimum": 1,
+          "maximum": 4,
+          "description": "Maximum caller or callee traversal depth."
+        },
+        "codescope.excludedGlobs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/.env",
+            "**/.env.*",
+            "**/*.pem",
+            "**/*.key",
+            "**/*credential*",
+            "**/*secret*"
+          ],
+          "description": "Additional workspace files excluded from CodeScope context."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "compile": "node esbuild.mjs",
+    "build": "node esbuild.mjs --production",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "check": "npm run typecheck && npm run lint && npm run build",
+    "vsix": "vsce package"
+  },
+  "dependencies": {
+    "@vscode/codicons": "^0.0.46-24",
+    "dompurify": "^3.5.0",
+    "markdown-it": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.2",
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/vscode": "1.134.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
