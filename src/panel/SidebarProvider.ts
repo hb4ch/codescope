@@ -5,6 +5,7 @@ import { FriendlyError, userFacingError } from '../core/errors';
 import { isSensitivePath, supportedEditor } from '../core/files';
 import { buildFlow } from '../core/flow';
 import { buildGuideRequest, parseGuide } from '../core/guide';
+import { buildLineNotesRequest, parseLineNotes } from '../core/lineNotes';
 import {
   buildWalkthroughPlanRequest, buildWalkthroughRequest, parseWalkthrough, parseWalkthroughPlan,
   type WalkthroughFocus,
@@ -12,6 +13,7 @@ import {
 import { explanationPrompt, flowPrompt, followUpPrompt } from '../core/prompts';
 import { explanationCacheKey, ReadingStore } from '../core/store';
 import { fromRangeData } from '../core/symbols';
+import { LineNotesDecorations, lineNotesCacheKey } from '../editor/LineNotesDecorations';
 import { ModelService } from '../model/ModelService';
 import { parseWebviewMessage } from '../shared/messages';
 import type {
@@ -37,6 +39,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
   private walkthroughTrail: Walkthrough[];
   private activeRequest: ActiveRequest | undefined;
   private activeKind: RequestKind | null = null;
+  private retryAction: (() => Promise<void>) | null = null;
   private status: RequestStatus = 'idle';
   private modelName: string;
   private language: OutputLanguage;
@@ -46,6 +49,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
   private targetSerial = 0;
   private pendingView: ReadingView | undefined;
   private highlightTimer: NodeJS.Timeout | undefined;
+  private lineNotesTimer: NodeJS.Timeout | undefined;
+  private pendingLineNotesEditor: vscode.TextEditor | undefined;
+  private lineNotesRefreshPending = false;
+  private lineNotesEnabled: boolean;
+  private lineNotesStatus: 'idle' | 'loading' | 'ready' = 'idle';
+  private lineNotesCount = 0;
+  private lineNotesPath: string | null = null;
+  private readonly lineNotes = new LineNotesDecorations();
   private readonly highlight = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
     backgroundColor: new vscode.ThemeColor('editor.findMatchHighlightBackground'),
@@ -63,7 +74,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     this.walkthroughTrail = store.walkthroughTrail;
     this.modelName = models.configuredLabel;
     this.language = configuredOutputLanguage();
+    this.lineNotesEnabled = vscode.workspace.getConfiguration('codescope').get<boolean>('lineNotes.enabled', false);
+    this.lineNotesPath = vscode.window.activeTextEditor ? vscode.workspace.asRelativePath(vscode.window.activeTextEditor.document.uri, false) : null;
     void this.updateTarget(vscode.window.activeTextEditor);
+    this.scheduleLineNotes(vscode.window.activeTextEditor);
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -97,11 +111,19 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
 
   modelPreferenceChanged(): void {
     this.modelName = this.models.configuredLabel;
+    if (this.activeKind === 'lineNotes') this.cancel(false);
+    this.lineNotes.clear();
+    this.lineNotesCount = 0;
+    this.scheduleLineNotes(vscode.window.activeTextEditor);
     this.emit();
   }
 
   languagePreferenceChanged(): void {
     this.language = configuredOutputLanguage();
+    if (this.activeKind === 'lineNotes') this.cancel(false);
+    this.lineNotes.clear();
+    this.lineNotesCount = 0;
+    this.scheduleLineNotes(vscode.window.activeTextEditor);
     this.emit();
   }
 
@@ -112,6 +134,74 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     );
     this.notice = this.language === 'chinese' ? '新内容将使用简体中文。' : 'New content will be generated in English.';
     this.emit();
+  }
+
+  async toggleLineNotes(): Promise<void> {
+    this.lineNotesEnabled = !this.lineNotesEnabled;
+    await vscode.workspace.getConfiguration('codescope').update(
+      'lineNotes.enabled', this.lineNotesEnabled, vscode.ConfigurationTarget.Global,
+    );
+    if (!this.lineNotesEnabled) {
+      if (this.activeKind === 'lineNotes') this.cancel(false);
+      this.lineNotes.hideAll();
+      this.lineNotesStatus = 'idle';
+      this.lineNotesCount = 0;
+    } else {
+      this.scheduleLineNotes(vscode.window.activeTextEditor);
+    }
+    this.emit();
+  }
+
+  lineNotesPreferenceChanged(): void {
+    const enabled = vscode.workspace.getConfiguration('codescope').get<boolean>('lineNotes.enabled', false);
+    if (enabled === this.lineNotesEnabled) return;
+    this.lineNotesEnabled = enabled;
+    if (!enabled) {
+      if (this.activeKind === 'lineNotes') this.cancel(false);
+      this.lineNotes.hideAll();
+      this.lineNotesStatus = 'idle';
+      this.lineNotesCount = 0;
+    } else {
+      this.scheduleLineNotes(vscode.window.activeTextEditor);
+    }
+    this.emit();
+  }
+
+  async regenerateLineNotes(): Promise<void> {
+    if (!this.lineNotesEnabled) {
+      this.fail('Enable Line notes before regenerating them.');
+      return;
+    }
+    if (this.activeRequest) {
+      this.fail('Wait for the current request to finish before regenerating line notes.');
+      return;
+    }
+    const editor = vscode.window.activeTextEditor;
+    if (!supportedEditor(editor)) {
+      this.fail('Open a source file to generate line notes.');
+      return;
+    }
+    await this.refreshLineNotes(editor, true);
+  }
+
+  scheduleLineNotes(editor: vscode.TextEditor | undefined): void {
+    if (!this.lineNotesEnabled || !supportedEditor(editor)) return;
+    this.pendingLineNotesEditor = editor;
+    this.lineNotesPath = vscode.workspace.asRelativePath(editor.document.uri, false);
+    if (this.activeKind === 'lineNotes') this.lineNotesRefreshPending = true;
+    clearTimeout(this.lineNotesTimer);
+    this.lineNotesTimer = setTimeout(() => void this.refreshLineNotes(), 400);
+  }
+
+  lineNotesDocumentChanged(document: vscode.TextDocument): void {
+    if (!this.lineNotesEnabled) return;
+    if (this.activeKind === 'lineNotes' && this.pendingLineNotesEditor?.document === document) this.cancel(false);
+    this.lineNotes.clearDocument(document.uri.toString());
+    if (vscode.window.activeTextEditor?.document === document) {
+      this.lineNotesCount = 0;
+      this.scheduleLineNotes(vscode.window.activeTextEditor);
+      this.emit();
+    }
   }
 
   async selectModel(): Promise<void> {
@@ -179,6 +269,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       const editor = await vscode.window.showTextDocument(document, { preview: true, preserveFocus: false });
       editor.selection = new vscode.Selection(range.start, range.end);
       editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+      this.scheduleLineNotes(editor);
       clearTimeout(this.highlightTimer);
       editor.setDecorations(this.highlight, [range]);
       this.highlightTimer = setTimeout(() => editor.setDecorations(this.highlight, []), 2_200);
@@ -189,7 +280,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
 
   async clearData(): Promise<void> {
     const confirmed = await vscode.window.showWarningMessage(
-      'Clear CodeScope’s explanation history, cached answers, reading-guide progress, and walkthroughs?',
+      'Clear CodeScope’s explanation history, cached answers, reading progress, walkthroughs, and line notes?',
       { modal: true }, 'Clear Local Data',
     );
     if (!confirmed) return;
@@ -200,8 +291,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     this.guide = null;
     this.walkthrough = null;
     this.walkthroughTrail = [];
-    this.notice = 'Local reading data cleared.';
+    this.retryAction = null;
+    this.lineNotes.clear();
+    this.lineNotesStatus = 'idle';
+    this.lineNotesCount = 0;
+    this.notice = 'Local reading data cleared, including line notes.';
     this.error = null;
+    this.scheduleLineNotes(vscode.window.activeTextEditor);
     this.emit();
   }
 
@@ -211,7 +307,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     this.activeRequest.cancellation.dispose();
     this.activeRequest = undefined;
     this.requestSerial += 1;
+    if (this.activeKind === 'lineNotes') this.lineNotesStatus = 'idle';
     this.activeKind = null;
+    this.retryAction = null;
     this.status = 'idle';
     if (showNotice) this.notice = 'Request cancelled. Partial content has been kept.';
     this.emit();
@@ -220,6 +318,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
   dispose(): void {
     this.activeRequest?.cancellation.cancel();
     clearTimeout(this.highlightTimer);
+    clearTimeout(this.lineNotesTimer);
+    this.lineNotes.dispose();
     this.highlight.dispose();
   }
 
@@ -231,7 +331,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
           if (this.pendingView) this.post({ type: 'revealView', view: this.pendingView });
           break;
         case 'requestExplanation':
-          await this.startExplanation(message.scope, message.detail);
+          await this.startExplanation(message.scope, message.detail, undefined, message.regenerate);
           break;
         case 'requestFollowUp': {
           const selected = this.explanation?.id === message.explanationId
@@ -250,6 +350,18 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
           break;
         case 'requestWalkthrough':
           await this.startWalkthrough(message.goal, message.fromStepId);
+          break;
+        case 'regenerateWalkthrough':
+          await this.regenerateWalkthrough();
+          break;
+        case 'toggleLineNotes':
+          await this.toggleLineNotes();
+          break;
+        case 'regenerateLineNotes':
+          await this.regenerateLineNotes();
+          break;
+        case 'retry':
+          if (this.retryAction && !this.activeRequest) await this.retryAction();
           break;
         case 'selectWalkthroughStep':
           if (this.walkthrough && !this.activeRequest) {
@@ -315,6 +427,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
         case 'dismissMessage':
           this.error = null;
           this.notice = null;
+          this.retryAction = null;
           this.emit();
           break;
       }
@@ -323,7 +436,61 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
   }
 
-  private async startExplanation(scope: Scope, detail: DetailLevel, followUpQuestion?: string): Promise<void> {
+  private async refreshLineNotes(editor = this.pendingLineNotesEditor ?? vscode.window.activeTextEditor, regenerate = false): Promise<void> {
+    if (!this.lineNotesEnabled || !supportedEditor(editor) || this.activeRequest) return;
+    if (isSensitivePath(editor.document.uri.path) || editor.visibleRanges.length === 0) return;
+    this.lineNotesRefreshPending = false;
+    const documentVersion = editor.document.version;
+    const built = buildLineNotesRequest(editor.document, editor.visibleRanges[0]!);
+    const range = fromRangeData(built.source.range);
+    this.pendingLineNotesEditor = editor;
+    this.lineNotesPath = vscode.workspace.asRelativePath(editor.document.uri, false);
+    if (!editor.document.getText(range).trim()) {
+      this.lineNotesCount = 0;
+      this.lineNotesStatus = 'ready';
+      this.emit();
+      return;
+    }
+    this.retryAction = () => this.refreshLineNotes(editor, regenerate);
+    const request = this.beginRequest('lineNotes');
+    this.lineNotesStatus = 'loading';
+    this.emit();
+    try {
+      const model = await this.models.resolveModel();
+      if (!this.current(request)) return;
+      this.modelName = model.name;
+      const key = lineNotesCacheKey(editor.document.uri.toString(), documentVersion, range, model.id, this.language);
+      const cached = regenerate ? undefined : this.lineNotes.cached(key);
+      if (cached !== undefined) {
+        this.lineNotesCount = this.lineNotes.render(editor);
+        this.lineNotesStatus = 'ready';
+        this.finishRequest(request);
+        return;
+      }
+      this.status = 'waiting';
+      this.emit();
+      const result = await this.models.send(model, built.instruction, built.sections, this.language, () => {
+        if (!this.current(request)) return;
+        this.status = 'streaming';
+        this.emit();
+      }, request.cancellation.token);
+      if (!this.current(request)) return;
+      if (editor.document.version !== documentVersion) {
+        this.finishRequest(request);
+        this.scheduleLineNotes(editor);
+        return;
+      }
+      const notes = parseLineNotes(result.text, built);
+      this.lineNotes.save(key, { uri: editor.document.uri.toString(), version: documentVersion, notes });
+      this.lineNotesCount = this.lineNotes.render(editor);
+      this.lineNotesStatus = 'ready';
+      this.finishRequest(request);
+    } catch (error) {
+      this.finishWithError(request, error);
+    }
+  }
+
+  private async startExplanation(scope: Scope, detail: DetailLevel, followUpQuestion?: string, regenerate = false): Promise<void> {
     if (!this.target) {
       this.fail('Open a source file before starting an explanation.');
       return;
@@ -332,6 +499,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       this.fail('Type a follow-up question first.');
       return;
     }
+    const retryTarget = this.target;
+    const retryExplanation = this.explanation;
+    this.retryAction = async () => {
+      this.target = retryTarget;
+      this.explanation = retryExplanation;
+      await this.startExplanation(scope, detail, followUpQuestion, regenerate);
+    };
     const request = this.beginRequest('explain');
     const previous = followUpQuestion ? this.explanation : null;
     const working: Explanation = previous ? {
@@ -358,7 +532,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       if (!this.current(request)) return;
       this.modelName = model.name;
       const cacheKey = explanationCacheKey(`${context.fingerprint}|${this.language}`, model.id);
-      if (!previous) {
+      if (!previous && !regenerate) {
         const cached = this.store.cached(cacheKey);
         if (cached) {
           const pinned = this.store.history.find((item) => item.id === cached.id)?.pinned ?? false;
@@ -368,6 +542,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
           this.activeRequest = undefined;
           request.cancellation.dispose();
           this.notice = 'Loaded from the local cache; no model request was sent.';
+          this.retryAction = null;
           await this.store.saveExplanation(this.explanation);
           this.emit();
           return;
@@ -417,6 +592,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       this.fail('Open a source file and place the cursor inside a function first.');
       return;
     }
+    const retryTarget = this.target;
+    this.retryAction = async () => {
+      this.target = retryTarget;
+      await this.startFlow(direction);
+    };
     const request = this.beginRequest('flow');
     this.flow = null;
     this.emit();
@@ -454,6 +634,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
   }
 
   private async startGuide(): Promise<void> {
+    this.retryAction = () => this.startGuide();
     const request = this.beginRequest('guide');
     this.emit();
     try {
@@ -481,24 +662,32 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
   }
 
-  private async startWalkthrough(goalValue: string, fromStepId?: string): Promise<void> {
+  private async startWalkthrough(goalValue: string, fromStepId?: string, regeneratedParent?: Walkthrough): Promise<void> {
     const goal = goalValue.trim().slice(0, 400);
     if (!goal) {
       this.fail('Describe the flow or behavior you want to understand first.');
       return;
     }
     let focus: WalkthroughFocus | undefined;
+    const originWalkthrough = regeneratedParent ?? this.walkthrough;
     if (fromStepId) {
-      const step = this.walkthrough?.steps.find((item) => item.id === fromStepId);
-      const source = step && this.walkthrough?.sources.find((item) => item.id === step.sourceId);
-      if (!step || !source || !this.walkthrough) {
+      const step = originWalkthrough?.steps.find((item) => item.id === fromStepId);
+      const source = step && originWalkthrough?.sources.find((item) => item.id === step.sourceId);
+      if (!step || !source || !originWalkthrough) {
         this.fail('That walkthrough step is no longer available. Start a new walkthrough instead.');
         return;
       }
-      focus = { goal: this.walkthrough.goal, stepTitle: step.title, source };
+      focus = { goal: originWalkthrough.goal, stepTitle: step.title, stepId: step.id, source };
     }
-    const parent = focus ? this.walkthrough : null;
-    const parentTrail = focus ? this.walkthroughTrail : [];
+    const parent = focus ? originWalkthrough : null;
+    const parentTrail = focus ? regeneratedParent ? this.walkthroughTrail.slice(0, -1) : this.walkthroughTrail : [];
+    const retryWalkthrough = this.walkthrough;
+    const retryTrail = this.walkthroughTrail;
+    this.retryAction = async () => {
+      this.walkthrough = retryWalkthrough;
+      this.walkthroughTrail = retryTrail;
+      await this.startWalkthrough(goal, fromStepId, regeneratedParent);
+    };
     const request = this.beginRequest('walkthrough');
     this.emit();
     try {
@@ -539,6 +728,28 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
   }
 
+  private async regenerateWalkthrough(): Promise<void> {
+    const current = this.walkthrough;
+    if (!current) {
+      this.fail('Start a walkthrough before regenerating one.');
+      return;
+    }
+    const parent = this.walkthroughTrail[this.walkthroughTrail.length - 1];
+    let fromStepId: string | undefined;
+    if (current.origin) {
+      if (!parent || parent.goal !== current.origin.goal) {
+        this.fail('The parent walkthrough is unavailable. Start this question as a new walkthrough instead.');
+        return;
+      }
+      fromStepId = current.origin.stepId ?? parent.steps.find((step) => step.title === current.origin?.stepTitle)?.id;
+      if (!fromStepId || !parent.steps.some((step) => step.id === fromStepId)) {
+        this.fail('The original detour stop is unavailable. Start this question as a new walkthrough instead.');
+        return;
+      }
+    }
+    await this.startWalkthrough(current.goal, fromStepId, parent);
+  }
+
   private beginRequest(kind: RequestKind): ActiveRequest {
     this.activeRequest?.cancellation.cancel();
     this.activeRequest?.cancellation.dispose();
@@ -557,17 +768,23 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
 
   private finishRequest(request: ActiveRequest): void {
     if (!this.current(request)) return;
+    const completedKind = this.activeKind;
     request.cancellation.dispose();
     this.activeRequest = undefined;
     this.activeKind = null;
+    this.retryAction = null;
     this.status = 'idle';
     this.error = null;
     this.emit();
+    if (completedKind && (completedKind !== 'lineNotes' || this.lineNotesRefreshPending)) {
+      this.scheduleLineNotes(this.pendingLineNotesEditor);
+    }
   }
 
   private finishWithError(request: ActiveRequest, error: unknown): void {
     if (this.requestSerial !== request.serial) return;
     this.activeRequest = undefined;
+    if (this.activeKind === 'lineNotes') this.lineNotesStatus = 'idle';
     this.activeKind = null;
     this.status = 'idle';
     request.cancellation.dispose();
@@ -581,6 +798,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
 
   private fail(message: string): void {
     this.error = message;
+    this.retryAction = null;
     this.emit();
   }
 
@@ -615,6 +833,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       language: this.language,
       error: this.error,
       notice: this.notice,
+      canRetry: this.error !== null && this.retryAction !== null,
+      lineNotes: {
+        enabled: this.lineNotesEnabled,
+        status: this.lineNotesStatus,
+        path: this.lineNotesPath,
+        count: this.lineNotesCount,
+      },
     };
   }
 

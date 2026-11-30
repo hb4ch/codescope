@@ -24,6 +24,7 @@ const MAX_SOURCES = 24;
 export interface WalkthroughFocus {
   goal: string;
   stepTitle: string;
+  stepId: string;
   source: SourceRef;
 }
 
@@ -274,7 +275,7 @@ export function parseWalkthrough(
     modelName,
     workspaceName: build.workspaceName,
     filesExplored: build.filesExplored,
-    origin: build.focus ? { goal: build.focus.goal, stepTitle: build.focus.stepTitle } : undefined,
+    origin: build.focus ? { goal: build.focus.goal, stepTitle: build.focus.stepTitle, stepId: build.focus.stepId } : undefined,
   };
 }
 

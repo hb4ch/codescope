@@ -90,7 +90,10 @@ export function WalkthroughView({ state }: { state: PanelState }) {
         <>
           <div className="walkthrough-topbar">
             <span className="walkthrough-position"><Icon name="route" />{finished ? 'Path complete' : `Step ${walkthrough.currentStep + 1} of ${walkthrough.steps.length}`}</span>
-            <button className="text-button" disabled={anyBusy} onClick={() => setComposing((current) => !current)}><Icon name={composing ? 'close' : 'add'} />{composing ? 'Keep current path' : 'New walkthrough'}</button>
+            <div className="walkthrough-actions">
+              <button className="text-button" disabled={anyBusy} title="Regenerate this walkthrough with the same goal" onClick={() => post({ type: 'regenerateWalkthrough' })}><Icon name="refresh" />Regenerate</button>
+              <button className="text-button" disabled={anyBusy} onClick={() => setComposing((current) => !current)}><Icon name={composing ? 'close' : 'add'} />{composing ? 'Keep current path' : 'New walkthrough'}</button>
+            </div>
           </div>
           {composing && composer}
 

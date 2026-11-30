@@ -22,6 +22,10 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | undefined 
   switch (value.type) {
     case 'ready':
     case 'requestGuide':
+    case 'regenerateWalkthrough':
+    case 'toggleLineNotes':
+    case 'regenerateLineNotes':
+    case 'retry':
     case 'returnWalkthrough':
     case 'toggleLanguage':
     case 'cancel':
@@ -32,7 +36,7 @@ export function parseWebviewMessage(value: unknown): WebviewMessage | undefined 
     case 'requestExplanation':
       return typeof value.scope === 'string' && SCOPES.has(value.scope)
         && typeof value.detail === 'string' && DETAILS.has(value.detail)
-        ? { type: value.type, scope: value.scope as 'line', detail: value.detail as 'quick' } : undefined;
+        ? { type: value.type, scope: value.scope as 'line', detail: value.detail as 'quick', regenerate: value.regenerate === true } : undefined;
     case 'requestFlow':
       return typeof value.direction === 'string' && DIRECTIONS.has(value.direction)
         ? { type: value.type, direction: value.direction as 'callers' } : undefined;

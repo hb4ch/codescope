@@ -31,6 +31,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('codescope.generateGuide', () => sidebar.generateGuide()),
     vscode.commands.registerCommand('codescope.walkthrough', () => sidebar.openWalkthrough()),
     vscode.commands.registerCommand('codescope.toggleLanguage', () => sidebar.toggleLanguage()),
+    vscode.commands.registerCommand('codescope.toggleLineNotes', () => sidebar.toggleLineNotes()),
+    vscode.commands.registerCommand('codescope.regenerateLineNotes', () => sidebar.regenerateLineNotes()),
     vscode.commands.registerCommand('codescope.clearData', () => sidebar.clearData()),
     vscode.commands.registerCommand('codescope.selectModel', async () => {
       await vscode.commands.executeCommand('codescope.sidebar.focus');
@@ -42,9 +44,16 @@ export function activate(context: vscode.ExtensionContext): void {
       (uri: vscode.Uri, range: vscode.Range) => sidebar.traceSymbol(uri, range)),
     vscode.commands.registerCommand('codescope.openSource',
       (location: SourceLocation) => sidebar.openSource(location)),
-    vscode.window.onDidChangeActiveTextEditor((editor) => scheduleTargetUpdate(editor)),
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      scheduleTargetUpdate(editor);
+      sidebar.scheduleLineNotes(editor);
+    }),
     vscode.window.onDidChangeTextEditorSelection((event) => scheduleTargetUpdate(event.textEditor)),
+    vscode.window.onDidChangeTextEditorVisibleRanges((event) => {
+      if (event.textEditor === vscode.window.activeTextEditor) sidebar.scheduleLineNotes(event.textEditor);
+    }),
     vscode.workspace.onDidChangeTextDocument((event) => {
+      sidebar.lineNotesDocumentChanged(event.document);
       if (event.document === vscode.window.activeTextEditor?.document) {
         scheduleTargetUpdate(vscode.window.activeTextEditor);
       }
@@ -52,6 +61,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration('codescope.model')) sidebar.modelPreferenceChanged();
       if (event.affectsConfiguration('codescope.language')) sidebar.languagePreferenceChanged();
+      if (event.affectsConfiguration('codescope.lineNotes.enabled')) sidebar.lineNotesPreferenceChanged();
     }),
   );
 }

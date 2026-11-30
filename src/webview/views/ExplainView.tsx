@@ -62,7 +62,7 @@ export function ExplainView({ state, scope, setScope, detail, setDetail }: {
           </div>
           {busy
             ? <button className="button secondary" onClick={() => post({ type: 'cancel' })}><Icon name="close" />Cancel</button>
-            : <button className="button primary" disabled={!state.target || anyBusy} onClick={() => post({ type: 'requestExplanation', scope, detail })}><Icon name="sparkle" />Explain</button>}
+            : <button className="button primary" disabled={!state.target || anyBusy} title={explanation ? 'Generate fresh notes with the selected scope and depth' : 'Explain the selected code'} onClick={() => post({ type: 'requestExplanation', scope, detail, regenerate: Boolean(explanation) })}><Icon name={explanation ? 'refresh' : 'sparkle'} />{explanation ? 'Regenerate' : 'Explain'}</button>}
         </div>
       </section>
 

@@ -3,7 +3,7 @@ export type DetailLevel = 'quick' | 'deep';
 export type OutputLanguage = 'english' | 'chinese';
 export type ReadingView = 'explain' | 'flow' | 'guide' | 'walkthrough';
 export type FlowDirection = 'callers' | 'callees';
-export type RequestKind = 'explain' | 'flow' | 'guide' | 'walkthrough';
+export type RequestKind = 'explain' | 'flow' | 'guide' | 'walkthrough' | 'lineNotes';
 export type RequestStatus = 'idle' | 'collecting' | 'waiting' | 'streaming';
 
 export interface PositionData {
@@ -139,7 +139,19 @@ export interface Walkthrough {
   modelName: string;
   workspaceName: string;
   filesExplored: number;
-  origin?: { goal: string; stepTitle: string };
+  origin?: { goal: string; stepTitle: string; stepId?: string };
+}
+
+export interface LineNote {
+  line: number;
+  text: string;
+}
+
+export interface LineNotesState {
+  enabled: boolean;
+  status: 'idle' | 'loading' | 'ready';
+  path: string | null;
+  count: number;
 }
 
 export interface PanelState {
@@ -157,6 +169,8 @@ export interface PanelState {
   language: OutputLanguage;
   error: string | null;
   notice: string | null;
+  canRetry: boolean;
+  lineNotes: LineNotesState;
 }
 
 export interface PromptSection {
@@ -167,11 +181,15 @@ export interface PromptSection {
 
 export type WebviewMessage =
   | { type: 'ready' }
-  | { type: 'requestExplanation'; scope: Scope; detail: DetailLevel }
+  | { type: 'requestExplanation'; scope: Scope; detail: DetailLevel; regenerate?: boolean }
   | { type: 'requestFollowUp'; question: string; explanationId: string }
   | { type: 'requestFlow'; direction: FlowDirection }
   | { type: 'requestGuide' }
   | { type: 'requestWalkthrough'; goal: string; fromStepId?: string }
+  | { type: 'regenerateWalkthrough' }
+  | { type: 'toggleLineNotes' }
+  | { type: 'regenerateLineNotes' }
+  | { type: 'retry' }
   | { type: 'selectWalkthroughStep'; index: number }
   | { type: 'returnWalkthrough' }
   | { type: 'selectExplanation'; id: string }

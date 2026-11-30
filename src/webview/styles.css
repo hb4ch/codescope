@@ -117,6 +117,17 @@ button:not(:disabled), summary { cursor: pointer; }
 .view-tabs button.active { color: var(--cs-accent); }
 .view-tabs button.active::after { background: var(--cs-accent); left: 12%; right: 12%; }
 .tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--cs-accent); }
+.line-notes-control { display: flex; align-items: center; gap: 7px; min-height: 29px; padding: 5px 2px 7px; border-top: 1px solid var(--cs-border); }
+.line-notes-label { display: inline-flex; align-items: center; gap: 5px; color: var(--cs-muted); font-size: 10px; white-space: nowrap; }
+.line-notes-label .codicon { color: var(--cs-accent); font-size: 12px; }
+.line-notes-status { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; flex: 1; overflow: hidden; color: var(--cs-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.line-notes-status .codicon { animation: cs-spin 1.2s linear infinite; }
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+.line-notes-refresh { width: 21px; height: 21px; flex-basis: 21px; }
+.line-notes-switch { display: flex; align-items: center; width: 29px; height: 16px; flex: 0 0 29px; padding: 2px; border: 1px solid var(--cs-border); border-radius: 9px; background: var(--cs-soft); transition: background .15s ease, border-color .15s ease; }
+.line-notes-switch > span { width: 10px; height: 10px; border-radius: 50%; background: var(--cs-muted); transition: transform .15s ease, background .15s ease; }
+.line-notes-switch.on { border-color: var(--cs-accent); background: var(--cs-accent); }
+.line-notes-switch.on > span { background: var(--cs-accent-text); transform: translateX(13px); }
 
 .content { flex: 1; padding: 14px 13px 22px; }
 .view-stack { display: flex; flex-direction: column; gap: 12px; animation: view-in .2s ease-out; }
@@ -366,8 +377,9 @@ button:not(:disabled), summary { cursor: pointer; }
 .walkthrough-examples button { padding: 2px 0; border: 0; background: transparent; color: var(--vscode-textLink-foreground); font-size: 10px; text-align: left; }
 .walkthrough-examples button::before { content: '↗'; margin-right: 6px; color: var(--cs-muted); }
 .walkthrough-examples button:hover { text-decoration: underline; }
-.walkthrough-topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.walkthrough-topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 .walkthrough-topbar .text-button { padding: 2px 0; font-size: 10px; white-space: nowrap; }
+.walkthrough-actions { display: flex; align-items: center; gap: 10px; }
 .walkthrough-position { display: flex; align-items: center; gap: 5px; color: var(--cs-muted); font-size: 10px; }
 .walkthrough-position .codicon { color: var(--cs-accent); }
 .detour-return { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--cs-accent) 25%, transparent); border-radius: 9px; background: var(--cs-accent-soft); text-align: left; }
@@ -443,6 +455,9 @@ button:not(:disabled), summary { cursor: pointer; }
 .banner > .codicon { margin-top: 2px; }
 .banner > span:not(.codicon) { flex: 1; }
 .banner.error { color: var(--vscode-errorForeground); border-color: color-mix(in srgb, var(--vscode-errorForeground) 28%, transparent); background: color-mix(in srgb, var(--vscode-errorForeground) 7%, transparent); }
+.banner-retry { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; padding: 2px 6px; border: 1px solid currentColor; border-radius: 5px; background: transparent; color: inherit; font-size: 9px; font-weight: 600; }
+.banner-retry:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.banner-retry .codicon { font-size: 10px; }
 .banner.notice { color: var(--cs-muted); background: var(--cs-accent-soft); }
 .banner.notice > .codicon { color: var(--vscode-charts-green, #4daf7c); }
 .app-footer { display: flex; align-items: center; justify-content: space-between; padding: 8px 13px; border-top: 1px solid var(--cs-border); color: var(--cs-muted); font-size: 9px; }

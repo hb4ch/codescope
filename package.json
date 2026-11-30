@@ -2,7 +2,7 @@
   "name": "codescope",
   "displayName": "CodeScope",
   "description": "AI-guided code explanations, call-flow tracing, onboarding paths, and interactive source-linked walkthroughs.",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "publisher": "codescope-dev",
   "private": true,
   "license": "UNLICENSED",
@@ -29,6 +29,8 @@
     "onCommand:codescope.generateGuide",
     "onCommand:codescope.walkthrough",
     "onCommand:codescope.toggleLanguage",
+    "onCommand:codescope.toggleLineNotes",
+    "onCommand:codescope.regenerateLineNotes",
     "onCommand:codescope.clearData"
   ],
   "main": "./dist/extension.js",
@@ -89,6 +91,16 @@
         "category": "CodeScope"
       },
       {
+        "command": "codescope.toggleLineNotes",
+        "title": "Toggle Inline Line Explanations",
+        "category": "CodeScope"
+      },
+      {
+        "command": "codescope.regenerateLineNotes",
+        "title": "Regenerate Inline Line Explanations",
+        "category": "CodeScope"
+      },
+      {
         "command": "codescope.clearData",
         "title": "Clear Local Reading Data",
         "category": "CodeScope"
@@ -131,6 +143,14 @@
         {
           "command": "codescope.trace",
           "group": "1_read@2"
+        },
+        {
+          "command": "codescope.toggleLineNotes",
+          "group": "1_read@3"
+        },
+        {
+          "command": "codescope.regenerateLineNotes",
+          "group": "1_read@4"
         }
       ],
       "commandPalette": [
@@ -156,6 +176,18 @@
           "default": true,
           "description": "Show Explain and Trace actions above functions and classes."
         },
+        "codescope.lineNotes.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show AI explanations after significant lines in the active editor. Navigation and scrolling generate notes in bounded visible batches."
+        },
+        "codescope.lineNotes.maxLines": {
+          "type": "number",
+          "default": 80,
+          "minimum": 10,
+          "maximum": 160,
+          "description": "Maximum visible source lines included in each inline line-explanation request."
+        },
         "codescope.model": {
           "type": "string",
           "default": "",
@@ -170,11 +202,11 @@
           ],
           "enumDescriptions": [
             "Follow the VS Code display language.",
-            "Generate explanations and guides in English.",
-            "使用简体中文生成解释和阅读指南。"
+            "Generate explanations, guides, walkthroughs, and inline notes in English.",
+            "使用简体中文生成解释、指南、代码漫游和行内注释。"
           ],
           "default": "auto",
-          "description": "Language for generated explanations, follow-ups, flow narratives, and reading guides."
+          "description": "Language for generated explanations, follow-ups, flow narratives, guides, walkthroughs, and inline line notes."
         },
         "codescope.maxReferences": {
           "type": "number",

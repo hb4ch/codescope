@@ -28,7 +28,7 @@ export function FlowView({ state, direction, setDirection }: {
           </div>
           {busy
             ? <button className="button secondary" onClick={() => post({ type: 'cancel' })}><Icon name="close" />Cancel</button>
-            : <button className="button primary" disabled={!state.target || anyBusy} onClick={() => post({ type: 'requestFlow', direction })}><Icon name="git-branch" />Trace flow</button>}
+            : <button className="button primary" disabled={!state.target || anyBusy} title={flow ? 'Rebuild the flow with the selected direction' : 'Trace the current symbol'} onClick={() => post({ type: 'requestFlow', direction })}><Icon name={flow ? 'refresh' : 'git-branch'} />{flow ? 'Regenerate flow' : 'Trace flow'}</button>}
         </div>
       </section>
 
