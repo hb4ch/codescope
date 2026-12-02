@@ -2,7 +2,7 @@
   "name": "codescope",
   "displayName": "CodeScope",
   "description": "AI-guided code explanations, call-flow tracing, onboarding paths, and interactive source-linked walkthroughs.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "publisher": "codescope-dev",
   "private": true,
   "license": "UNLICENSED",

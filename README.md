@@ -27,7 +27,7 @@ CodeScope is a read-only AI companion for understanding unfamiliar code in VS Co
 ```bash
 npm install
 npm run vsix
-code --install-extension codescope-0.5.0.vsix
+code --install-extension codescope-0.5.1.vsix
 ```
 
 Then reload VS Code. The extension is not published to the Marketplace by this repository.
@@ -43,7 +43,7 @@ Then reload VS Code. The extension is not published to the Marketplace by this r
 7. In **Guide**, choose **Create my reading guide**. Open each recommended source and mark stops complete as you read. Progress is restored with the workspace.
 8. Use the model control in the sidebar header to search both VS Code models and Pi’s configured catalog. If no VS Code model is available, CodeScope can fall back to the first Pi catalog model.
 9. Click **EN / 中** in the header, or run **CodeScope: Toggle English / 简体中文**, to choose the language for newly generated content. Cached explanations are stored separately by language.
-10. Enable **Line notes** beneath the tabs to annotate significant lines in the visible editor. Notes appear at line ends without changing source text; hover for the full explanation. Scrolling and source navigation annotate new visible batches. Use the adjacent refresh action or **CodeScope: Regenerate Inline Line Explanations** for fresh notes, and disable the switch to hide all annotations.
+10. Enable **Line notes** beneath the tabs to annotate significant lines in the visible editor. Notes appear at line ends without changing source text; hover for the full explanation. Scrolling and source navigation annotate new aligned batches, reusing cached notes without redundant repaints. Use the adjacent refresh action or **CodeScope: Regenerate Inline Line Explanations** for fresh notes, and disable the switch to hide all annotations.
 
 You can also run **CodeScope: Start an Interactive Code Walkthrough** from the Command Palette. If a model request fails, use **Retry** in the error banner to repeat the failed action without duplicating a follow-up or detour. The footer’s trash action clears explanation history, cached answers, guide progress, saved walkthroughs, and cached line notes after confirmation.
 

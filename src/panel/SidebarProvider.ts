@@ -451,6 +451,16 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       this.emit();
       return;
     }
+    const key = lineNotesCacheKey(editor.document.uri.toString(), documentVersion, range, this.language);
+    const cached = regenerate ? undefined : this.lineNotes.cached(key);
+    if (cached !== undefined) {
+      const previousStatus = this.lineNotesStatus;
+      const previousCount = this.lineNotesCount;
+      this.lineNotesCount = this.lineNotes.render(editor);
+      this.lineNotesStatus = 'ready';
+      if (previousStatus !== 'ready' || previousCount !== this.lineNotesCount) this.emit();
+      return;
+    }
     this.retryAction = () => this.refreshLineNotes(editor, regenerate);
     const request = this.beginRequest('lineNotes');
     this.lineNotesStatus = 'loading';
@@ -459,14 +469,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       const model = await this.models.resolveModel();
       if (!this.current(request)) return;
       this.modelName = model.name;
-      const key = lineNotesCacheKey(editor.document.uri.toString(), documentVersion, range, model.id, this.language);
-      const cached = regenerate ? undefined : this.lineNotes.cached(key);
-      if (cached !== undefined) {
-        this.lineNotesCount = this.lineNotes.render(editor);
-        this.lineNotesStatus = 'ready';
-        this.finishRequest(request);
-        return;
-      }
       this.status = 'waiting';
       this.emit();
       const result = await this.models.send(model, built.instruction, built.sections, this.language, () => {

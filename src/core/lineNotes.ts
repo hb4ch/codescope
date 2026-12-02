@@ -15,8 +15,9 @@ export interface LineNotesRequest {
 export function buildLineNotesRequest(document: vscode.TextDocument, visibleRange: vscode.Range): LineNotesRequest {
   const maxLines = vscode.workspace.getConfiguration('codescope').get<number>('lineNotes.maxLines', 80);
   const visible = document.validateRange(visibleRange);
-  const startLine = visible.start.line;
-  const endLine = Math.min(visible.end.line, startLine + Math.max(10, maxLines) - 1, document.lineCount - 1);
+  const batchSize = Math.max(10, maxLines);
+  const startLine = Math.floor(visible.start.line / batchSize) * batchSize;
+  const endLine = Math.min(startLine + batchSize - 1, document.lineCount - 1);
   const range = new vscode.Range(startLine, 0, endLine, document.lineAt(endLine).text.length);
   const excerpt = Array.from({ length: endLine - startLine + 1 }, (_, index) => {
     const line = startLine + index;
